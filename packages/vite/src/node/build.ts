@@ -44,6 +44,7 @@ import type { PartialEnvironment } from './baseEnvironment'
 import { buildReporterPlugin } from './plugins/reporter'
 import { buildEsbuildPlugin } from './plugins/esbuild'
 import { type TerserOptions, terserPlugin } from './plugins/terser'
+import { preserveSymbolDisposePlugin } from './plugins/preserveSymbolDispose'
 import {
   arraify,
   asyncFlatten,
@@ -516,6 +517,8 @@ export async function resolveBuildPlugins(config: ResolvedConfig): Promise<{
           ).filter(Boolean) as Plugin[],
       ),
       ...(config.isWorker ? [webWorkerPostPlugin(config)] : []),
+      // Preserve Symbol.dispose properties before other transforms
+      preserveSymbolDisposePlugin(config),
     ],
     post: [
       ...(isBuild ? buildImportAnalysisPlugin(config) : []),
