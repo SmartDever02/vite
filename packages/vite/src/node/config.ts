@@ -516,6 +516,25 @@ export interface HTMLOptions {
    * Make sure that this placeholder will be replaced with a unique value for each request by the server.
    */
   cspNonce?: string
+  /**
+   * Custom HTML asset sources for asset discovery.
+   * Allows you to specify which elements and attributes should be treated as asset references.
+   * This is useful for web components and custom HTML elements.
+   *
+   * @example
+   * ```ts
+   * {
+   *   html: {
+   *     assetSources: {
+   *       'html-import': {
+   *         srcAttributes: ['src']
+   *       }
+   *     }
+   *   }
+   * }
+   * ```
+   */
+  assetSources?: Record<string, import('./assetSource').HtmlAssetSource>
 }
 
 export interface FutureOptions {
@@ -762,6 +781,7 @@ const configDefaults = Object.freeze({
   plugins: [],
   html: {
     cspNonce: undefined,
+    assetSources: undefined,
   },
   css: cssConfigDefaults,
   json: {

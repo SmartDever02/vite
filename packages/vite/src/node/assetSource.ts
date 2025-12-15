@@ -1,6 +1,6 @@
 import type { DefaultTreeAdapterMap, Token } from 'parse5'
 
-interface HtmlAssetSource {
+export interface HtmlAssetSource {
   srcAttributes?: string[]
   srcsetAttributes?: string[]
   /**
@@ -9,7 +9,7 @@ interface HtmlAssetSource {
   filter?: (data: HtmlAssetSourceFilterData) => boolean
 }
 
-interface HtmlAssetSourceFilterData {
+export interface HtmlAssetSourceFilterData {
   key: string
   value: string
   attributes: Record<string, string>
@@ -107,13 +107,14 @@ interface HtmlAssetAttribute {
 
 /**
  * Given a HTML node, find all attributes that references an asset to be processed
+ * @param node - The HTML node to process
+ * @param customAssetSources - Optional custom asset sources from config
  */
 export function getNodeAssetAttributes(
   node: DefaultTreeAdapterMap['element'],
+  customAssetSources?: Record<string, HtmlAssetSource>,
 ): HtmlAssetAttribute[] {
-  const matched = DEFAULT_HTML_ASSET_SOURCES[node.nodeName]
-  if (!matched) return []
-
+  // Build attributes map once
   const attributes: Record<string, string> = {}
   for (const attr of node.attrs) {
     attributes[getAttrKey(attr)] = attr.value
@@ -133,16 +134,73 @@ export function getNodeAssetAttributes(
     ]
   }
 
-  const actions: HtmlAssetAttribute[] = []
-  function handleAttributeKey(key: string, type: 'src' | 'srcset') {
-    const value = attributes[key]
-    if (!value) return
-    if (matched.filter && !matched.filter({ key, value, attributes })) return
-    const location = node.sourceCodeLocation!.attrs![key]
-    actions.push({ type, key, value, attributes, location })
+  // Merge default and custom asset sources, with custom taking precedence
+  const allAssetSources = {
+    ...DEFAULT_HTML_ASSET_SOURCES,
+    ...customAssetSources,
   }
-  matched.srcAttributes?.forEach((key) => handleAttributeKey(key, 'src'))
-  matched.srcsetAttributes?.forEach((key) => handleAttributeKey(key, 'srcset'))
+
+  const matched = allAssetSources[node.nodeName]
+  const actions: HtmlAssetAttribute[] = []
+
+  // Process matched element attributes
+  if (matched) {
+    function handleAttributeKey(key: string, type: 'src' | 'srcset') {
+      const value = attributes[key]
+      if (!value) return
+      if (matched.filter && !matched.filter({ key, value, attributes })) return
+      const location = node.sourceCodeLocation!.attrs![key]
+      actions.push({ type, key, value, attributes, location })
+    }
+    matched.srcAttributes?.forEach((key) => handleAttributeKey(key, 'src'))
+    matched.srcsetAttributes?.forEach((key) => handleAttributeKey(key, 'srcset'))
+  }
+
+  // Always check for data-* attributes on any element
+  const dataAttributes = getDataAttributeAssets(node, attributes)
+  actions.push(...dataAttributes)
+
+  return actions
+}
+
+/**
+ * Extract data-* attributes that reference assets
+ */
+function getDataAttributeAssets(
+  node: DefaultTreeAdapterMap['element'],
+  attributes: Record<string, string>,
+): HtmlAssetAttribute[] {
+  const actions: HtmlAssetAttribute[] = []
+
+  for (const attr of node.attrs) {
+    const key = getAttrKey(attr)
+
+    // Check if this is a data-* attribute with a non-empty value
+    if (key.startsWith('data-') && attr.value && attr.value.trim()) {
+      // Heuristic: if the value looks like a URL/path, treat it as an asset
+      // This matches common patterns like data-src, data-src-dark, etc.
+      const value = attr.value.trim()
+      // Check if it looks like a URL or file path (not just a data URI or empty)
+      if (
+        value &&
+        !value.startsWith('data:') &&
+        !value.startsWith('#') &&
+        !value.startsWith('javascript:')
+      ) {
+        const location = node.sourceCodeLocation!.attrs![key]
+        if (location) {
+          actions.push({
+            type: 'src',
+            key,
+            value,
+            attributes,
+            location,
+          })
+        }
+      }
+    }
+  }
+
   return actions
 }
 
